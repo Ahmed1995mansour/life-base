@@ -169,6 +169,7 @@ function moneyList(){
     if (open){
       h += `<form class="m-edit" data-entry="${e.id}" autocomplete="off">
         <div class="row2"><label class="lbl">المبلغ<input class="input" name="amt" inputmode="decimal" value="${e.amount}"></label><label class="lbl">الوصف<input class="input" name="note" value="${esc(e.note||"")}"></label></div>
+        ${monthPicker(e.month, "ed")}
         ${isIn ? "" : `<span class="small">الفئة</span>${catPicker(e.cat, e.sub, "re", e.id)}`}
         <div class="actrow"><button class="btn primary sm">احفظ</button><button type="button" class="btn sm ghost" data-act="toggleEntry" data-id="${e.id}">إلغاء</button>
         <button type="button" class="btn sm danger ${mui.sureDel === e.id ? "sure" : ""}" data-act="delEntry" data-id="${e.id}" style="margin-inline-start:auto">${mui.sureDel === e.id ? "متأكد؟ دوس تاني" : "امسح"}</button></div></form>`;
@@ -271,27 +272,36 @@ function moneyCard(){
 
 /* ===================== add sheet ===================== */
 const msheet = {mode:"out", cat:null, sub:"", touched:false, newCat:false, month:null};
+/* month + year pickers: new entries go to the current month unless you change it */
+function monthPicker(k, prefix){
+  const [y, m] = k.split("-").map(Number), cy = new Date().getFullYear();
+  const years = []; for (let i = cy - 3; i <= cy + 1; i++) years.push(i); if (!years.includes(y)) years.unshift(y);
+  return `<div class="row2"><label class="lbl">الشهر<select class="input" name="${prefix}m" data-mpick="${prefix}">${[...Array(12)].map((_, i) => `<option value="${i + 1}" ${i + 1 === m ? "selected" : ""}>${new Date(2026, i, 1).toLocaleDateString(LOCALE, {month:"long"})}</option>`).join("")}</select></label>
+    <label class="lbl">السنة<select class="input num" name="${prefix}y" data-mpick="${prefix}">${years.map(v => `<option value="${v}" ${v === y ? "selected" : ""}>${v}</option>`).join("")}</select></label></div>`;
+}
+const pickedMonth = (form, prefix) => `${form.elements[prefix + "y"].value}-${pad(+form.elements[prefix + "m"].value)}`;
 function openAdd(mode){
-  Object.assign(msheet, {mode:mode||"out", cat:null, sub:"", touched:false, newCat:false, month:screen === "money" ? mui.month : monthKey(new Date())});
+  Object.assign(msheet, {mode:mode||"out", cat:null, sub:"", touched:false, newCat:false, month:monthKey(new Date())});
   openSheet(`<div class="seg" role="group" aria-label="نوع العملية"><button type="button" data-mmode="out">مصروف</button><button type="button" data-mmode="in">دخل</button><button type="button" data-mmode="bulk">كذا حاجة</button></div><div id="sheetBody"></div>`, "سجّل عملية");
   renderAdd();
 }
 function renderAdd(){
   const b = $("sheetBody"); if (!b) return;
   document.querySelectorAll("[data-mmode]").forEach(x => x.setAttribute("aria-pressed", x.dataset.mmode === msheet.mode));
-  const ml = msheet.month === monthKey(new Date()) ? "" : `<span class="small" style="text-align:center">هيتسجّل في ${esc(monthName(msheet.month))}</span>`;
+  const ml = monthPicker(msheet.month, "add");
   if (msheet.mode === "bulk"){
-    b.innerHTML = `<form id="bulkForm" class="form">${ml}<label class="lbl">كل مصروف في سطر: المبلغ وبعده الوصف<textarea class="input" id="bulkText" rows="6" placeholder="1000 بنزين&#10;400 اكل من بره"></textarea></label>
-      <div class="m-preview num" id="bulkPrev"></div><button class="btn primary lg">سجّل الكل</button></form>`;
+    b.innerHTML = `<form id="bulkForm" class="form"><label class="lbl">كل مصروف في سطر: المبلغ وبعده الوصف<textarea class="input" id="bulkText" rows="6" placeholder="1000 بنزين&#10;400 اكل من بره"></textarea></label>
+      <div class="m-preview num" id="bulkPrev"></div>${ml}<button class="btn primary lg">سجّل الكل</button></form>`;
     const t = $("bulkText");
     t.addEventListener("input", () => { $("bulkPrev").innerHTML = parseLines(t.value).map(x => `<span>${mfmt(x.amount)} · ${esc(x.note||"—")} ← ${esc(mLabel(x))}</span>`).join(""); });
     setTimeout(() => t.focus(), 80); return;
   }
   const isIn = msheet.mode === "in";
-  b.innerHTML = `<form id="oneForm" class="form" autocomplete="off">${ml}
+  b.innerHTML = `<form id="oneForm" class="form" autocomplete="off">
     <input class="m-amount num" id="amt" inputmode="decimal" placeholder="0" aria-label="المبلغ">
     <input class="input" id="noteIn" placeholder="${isIn ? "مرتب، شغل إضافي…" : "اتصرفت على إيه؟"}" aria-label="الوصف">
     ${isIn ? "" : `<div id="picker" class="form" style="gap:10px"></div><div id="newCatBox"></div>`}
+    ${ml}
     <button class="btn primary lg">${isIn ? "سجّل الدخل" : "سجّل"}</button></form>`;
   if (!isIn){
     paintPicker();
@@ -310,7 +320,7 @@ function paintPicker(){
 document.addEventListener("click", e => {
   const add = e.target.closest("[data-money-add]"); if (add){ openAdd(add.dataset.moneyAdd); return; }
   const mm = e.target.closest("[data-mmonth]"); if (mm){ mui.month = shiftMonth(mui.month, +mm.dataset.mmonth); mui.openEntry = null; renderMoney(); return; }
-  const md = e.target.closest("[data-mmode]"); if (md){ msheet.mode = md.dataset.mmode; renderAdd(); return; }
+  const md = e.target.closest("[data-mmode]"); if (md){ const f = document.querySelector("#oneForm,#bulkForm"); if (f && f.elements.addm) msheet.month = pickedMonth(f, "add"); msheet.mode = md.dataset.mmode; renderAdd(); return; }
   const t = e.target.closest("[data-act]"); if (!t) return;
   const a = t.dataset.act, id = t.dataset.id;
   switch (a){
@@ -346,19 +356,24 @@ document.addEventListener("submit", ev => {
     const note = $("noteIn").value.trim(), type = msheet.mode === "in" ? "in" : "out";
     let cat = msheet.cat, sub = msheet.sub;
     if (type === "out" && !cat){ const g = guess(note); cat = g.cat; sub = g.sub; }
-    closeSheet(); addEntries([{type, amount, note, cat, sub}], msheet.month);
-    toast(type === "in" ? `اتسجّل دخل ${mfmt(amount)}` : `اتسجّل ${mfmt(amount)} في ${mLabel({cat, sub})}`);
+    const k = pickedMonth(f, "add"), other = k !== monthKey(new Date()) ? ` · ${monthName(k)}` : "";
+    closeSheet(); addEntries([{type, amount, note, cat, sub}], k);
+    toast((type === "in" ? `اتسجّل دخل ${mfmt(amount)}` : `اتسجّل ${mfmt(amount)} في ${mLabel({cat, sub})}`) + other);
   } else if (f.id === "bulkForm"){
     ev.preventDefault();
     const p = parseLines($("bulkText").value);
     if (!p.length){ toast("اكتب سطر فيه مبلغ ووصف"); return; }
-    closeSheet(); addEntries(p, msheet.month); toast(`اتسجّل ${p.length} مصاريف`);
+    const k = pickedMonth(f, "add");
+    closeSheet(); addEntries(p, k); toast(`اتسجّل ${p.length} مصاريف` + (k !== monthKey(new Date()) ? ` · ${monthName(k)}` : ""));
   } else if (f.dataset.entry){
     ev.preventDefault();
     const x = money.entries.find(o => o.id === f.dataset.entry); if (!x) return;
     const amount = parseAmount(f.amt.value);
     if (!(amount > 0)){ toast("اكتب المبلغ"); return; }
-    x.amount = amount; x.note = f.note.value.trim(); mui.openEntry = null; save(); renderScreen(); toast("اتحفظ");
+    const k = pickedMonth(f, "ed"), moved = k !== x.month;
+    x.amount = amount; x.note = f.note.value.trim();
+    if (moved){ x.month = k; x.ts = tsForMonth(k); money.entries.sort((a, b) => b.ts - a.ts); }
+    mui.openEntry = null; save(); renderScreen(); toast(moved ? `اتنقلت لـ${monthName(k)}` : "اتحفظ");
   } else if (f.id === "goalForm"){
     ev.preventDefault();
     const name = $("gName").value.trim(), target = parseAmount($("gTarget").value);
