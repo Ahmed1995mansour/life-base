@@ -359,3 +359,19 @@ table.hz .ck{width:22px;height:22px}
 .choice small{color:var(--muted);font-size:12.5px}
 .td .daily{color:var(--accent);font-weight:700}
 .tgroup-daily h2{color:var(--accent)}
+/* running balance */
+.m-bal{display:flex;flex-direction:column;gap:6px}
+.m-balh{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.m-balv{font-family:var(--font-display);font-size:34px;font-weight:600;letter-spacing:-.02em;line-height:1.1;color:var(--money)}
+.m-balv.neg{color:var(--spend)}
+.m-balv small{font-family:var(--font-ui);font-size:14px;font-weight:400;color:var(--muted);margin-inline-start:6px}
+.m-balrow{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px}
+.m-delta{display:inline-flex;align-items:center;gap:4px;font-size:13px;font-weight:600;color:var(--muted)}
+.m-delta svg{width:14px;height:14px}
+.m-delta.up{color:var(--money)} .m-delta.down{color:var(--spend)}
+.m-line{width:100%;height:110px;display:block;overflow:visible}
+.m-line polyline{fill:none;stroke:var(--money);stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
+.m-line circle{fill:var(--money)}
+.m-line .z{stroke:var(--line);stroke-dasharray:4 4;vector-effect:non-scaling-stroke}
+.m-linelbl{display:grid;gap:4px;margin-top:8px;text-align:center;font-size:11px;color:var(--muted)}
+.m-linelbl b{display:block;font-size:11px;color:var(--ink);font-weight:600}

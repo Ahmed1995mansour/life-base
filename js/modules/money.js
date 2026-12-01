@@ -1,7 +1,8 @@
 "use strict";
 /* ===================== MONEY: spending, income, savings goals, categories =====================
    Pages: money (home: month summary + list), mstats (where it went), mgoals, mcats.
-   Data: money = {entries:[{id,type:"out"|"in",amount,cat,sub,note,month:"YYYY-MM",ts}], goals:[...], cats:[...]} */
+   Data: money = {entries:[{id,type:"out"|"in",amount,cat,sub,note,month:"YYYY-MM",ts}], goals:[...], cats:[...],
+     start:{amount,month} (what you had at the start of that month), adj:[{id,amount (±),month,ts}] (balance corrections)} */
 
 const PALETTE = ["#6C9BF2","#4FC1A6","#45B5C4","#9B8CF2","#F29E7E","#EC8FB5","#E9B44C","#6BB8F0","#7CC47F","#C38BE8","#F2C46C","#9AA4B5"];
 const OTHER = {id:"other", name:"تانية", color:"#9AA4B5", kw:[], subs:[]};
@@ -67,7 +68,9 @@ const catIcon = (c, cls = "") => `<span class="m-ico ${cls}" style="background:c
 const V1_MAP = {car:["car",""],home:["home",""],kids:["kids",""],out:["lux","lux-1"],fun:["lux","lux-0"],clothes:["me","me-0"],care:["me","me-1"],bills:["bills",""]};
 function moneyNormalize(d){
   d = d && typeof d === "object" ? d : {};
-  const out = {entries:Array.isArray(d.entries) ? d.entries.filter(e => e && e.id && +e.amount > 0) : [], goals:Array.isArray(d.goals) ? d.goals : [], cats:[]};
+  const out = {entries:Array.isArray(d.entries) ? d.entries.filter(e => e && e.id && +e.amount > 0) : [], goals:Array.isArray(d.goals) ? d.goals : [], cats:[],
+    start:d.start && isFinite(+d.start.amount) && /^\d{4}-\d\d$/.test(d.start.month) ? {amount:+d.start.amount, month:d.start.month} : null,
+    adj:Array.isArray(d.adj) ? d.adj.filter(a => a && a.id && isFinite(+a.amount) && a.month).map(a => ({...a, amount:+a.amount})) : []};
   if (Array.isArray(d.cats) && (d.v === 2 || d.cats.some(c => Array.isArray(c.subs)))){ out.cats = d.cats; }
   else {
     out.cats = JSON.parse(JSON.stringify(DEFAULT_CATS)).map((c,i) => ({...c, ts:i+1}));
@@ -96,6 +99,16 @@ function monthData(k){
   const spent = out.reduce((s,e) => s + e.amount, 0), income = inc.reduce((s,e) => s + e.amount, 0);
   return {es, out, inc, spent, income, saved:income - spent};
 }
+/* running balance: start + every income − every expense + corrections, up to the end of month k */
+function firstMonth(){ return money.start ? money.start.month : money.entries.reduce((m, e) => !m || e.month < m ? e.month : m, null); }
+function balanceAt(k){
+  const from = firstMonth(); if (!from || k < from) return money.start ? money.start.amount : 0;
+  let b = money.start ? money.start.amount : 0;
+  money.entries.forEach(e => { if (e.month >= from && e.month <= k) b += e.type === "in" ? e.amount : -e.amount; });
+  money.adj.forEach(a => { if (a.month <= k) b += a.amount; });
+  return b;
+}
+const inGoals = () => money.goals.reduce((s, g) => s + (+g.saved || 0), 0);
 function byCat(list){ const by = {}; list.forEach(e => { const k = catOf(e.cat).id; by[k] = (by[k]||0) + e.amount; }); return Object.entries(by).sort((a,b) => b[1] - a[1]); }
 function bySub(list, cid){ const c = catOf(cid), by = {}; list.filter(e => catOf(e.cat).id === cid).forEach(e => { const s = subOf(c, e.sub); const k = s ? s.name : "بدون تفصيل"; by[k] = (by[k]||0) + e.amount; }); return Object.entries(by).sort((a,b) => b[1] - a[1]); }
 
@@ -131,6 +144,34 @@ function moneyHero(){
       <div class="m-glass"><span>${d.saved >= 0 ? "وفّرت" : "زيادة عن الدخل"}</span><b class="num">${mfmt(Math.abs(d.saved))}</b> <span class="m-rate num">${rate}%</span></div></div>`
     : `<button type="button" class="m-addinc" data-money-add="in">+ سجّل دخل الشهر عشان نحسب التوفير</button>`}
   </section>`;
+}
+function balanceCard(){
+  const cur = monthKey(new Date()), k = mui.month > cur ? cur : mui.month;
+  if (!money.start && !money.entries.length) return "";
+  const b = balanceAt(k), delta = b - balanceAt(shiftMonth(k, -1)), g = inGoals();
+  const lbl = k === cur ? "معاك دلوقتي" : `كان معاك آخر ${monthName(k)}`;
+  const arrow = delta > 0 ? ICO.up : delta < 0 ? ICO.down : "";
+  return `<section class="card m-bal">
+    <div class="m-balh"><span class="small">${esc(lbl)}</span><button type="button" class="btn sm ghost" data-balsheet>${money.start ? "ظبّط الرصيد" : "حدّد رصيد البداية"}</button></div>
+    <div class="m-balv num ${b < 0 ? "neg" : ""}">${b < 0 ? "−" : ""}${mfmt(Math.abs(b))}<small>جنيه</small></div>
+    <div class="m-balrow"><span class="m-delta num ${delta > 0 ? "up" : delta < 0 ? "down" : ""}">${arrow}${delta > 0 ? "+" : delta < 0 ? "−" : ""}${mfmt(Math.abs(delta))} ${k === cur ? "الشهر ده" : "في الشهر ده"}</span>
+      ${g > 0 ? `<span class="small num">منهم ${mfmt(g)} في الأهداف · ${mfmt(b - g)} متاح</span>` : ""}</div>
+    ${money.start ? "" : `<p class="small" style="margin:6px 0 0">الرقم ده محسوب من اللي سجّلته بس. اكتب كان معاك كام قبل ما تبدأ عشان يبقى مظبوط.</p>`}
+  </section>`;
+}
+function openBalance(){
+  const cur = monthKey(new Date()), st = money.start || {amount:0, month:firstMonth() || cur}, b = balanceAt(cur);
+  const adj = [...money.adj].sort((a, c) => c.ts - a.ts);
+  openSheet(`<form id="balReal" class="form" autocomplete="off">
+      <label class="lbl">معاك كام دلوقتي فعلاً؟ (كاش + بنك)<input class="m-amount num" name="real" inputmode="decimal" placeholder="${mfmt(b)}" aria-label="الرصيد الحقيقي"></label>
+      <p class="small" style="margin:0">الأبلكيشن حاسب إن معاك <b class="num">${mfmt(b)}</b>. لو مختلف، اكتب الحقيقي والفرق هيتسجّل كتسوية.</p>
+      <button class="btn primary">ظبّط</button></form>
+    <form id="balStart" class="form" autocomplete="off" style="margin-top:18px">
+      <h3 style="margin:0">رصيد البداية</h3>
+      <label class="lbl">كان معاك كام في أول الشهر ده؟<input class="input num" name="amt" inputmode="decimal" value="${money.start ? st.amount : ""}" placeholder="0"></label>
+      ${monthPicker(st.month, "st")}
+      <button class="btn soft">احفظ رصيد البداية</button></form>
+    ${adj.length ? `<div style="margin-top:18px"><h3 style="margin:0 0 8px">التسويات</h3>${adj.map(a => `<div class="m-subline"><span class="num" style="flex:1">${a.amount > 0 ? "+" : "−"}${mfmt(Math.abs(a.amount))} · ${esc(monthName(a.month))}</span><button type="button" class="iconbtn" data-adjdel="${a.id}" aria-label="امسح التسوية">${XICON}</button></div>`).join("")}</div>` : ""}`, "الرصيد");
 }
 function moneyTiles(){
   const d = monthData(mui.month), cur = monthKey(new Date());
@@ -199,7 +240,19 @@ function moneyStats(){
     <div class="m-trend">${months.map((k,i) => { const x = ds[i]; return `<div class="m-col ${k === mui.month ? "cur" : ""}" title="${monthName(k)}">
       <div class="m-bars"><i class="s" style="height:${x.spent / max * 120}px"></i><i class="v" style="height:${Math.max(0, x.saved) / max * 120}px"></i></div><span>${monthName(k, false)}</span></div>`; }).join("")}</div>
     <div class="m-legend"><span><i class="dot" style="background:var(--spend)"></i>مصروف</span><span><i class="dot" style="background:var(--money)"></i>توفير</span></div></section>`;
+  h += balanceTrend(months);
   return h;
+}
+function balanceTrend(months){
+  if (!money.start && !money.entries.length) return "";
+  const cur = monthKey(new Date()), from = firstMonth(), ks = months.filter(k => k <= cur && k >= from); if (ks.length < 2) return "";
+  const vs = ks.map(balanceAt), mn = Math.min(...vs), mx = Math.max(...vs), pad = Math.max((mx - mn) * .15, Math.abs(mx) * .05, 1);
+  const lo = mn - pad, hi = mx + pad, W = 300, H = 110, n = ks.length;
+  const x = i => W - 14 - i * (W - 28) / (n - 1), y = v => 10 + (hi - v) / (hi - lo || 1) * (H - 20);
+  const pts = vs.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
+  return `<section class="card"><div class="card-h"><h2>رصيدك ماشي إزاي</h2></div>
+    <svg class="m-line" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="الرصيد على مدار الشهور">${lo < 0 && hi > 0 ? `<line x1="0" x2="${W}" y1="${y(0)}" y2="${y(0)}" class="z"/>` : ""}<polyline points="${pts}"/>${vs.map((v, i) => `<circle cx="${x(i)}" cy="${y(v)}" r="3.5"><title>${monthName(ks[i])}: ${mfmt(v)}</title></circle>`).join("")}</svg>
+    <div class="m-linelbl" style="grid-template-columns:repeat(${n},1fr)">${ks.map((k, i) => `<span><b class="num">${mfmt(vs[i])}</b>${monthName(k, false)}</span>`).join("")}</div></section>`;
 }
 function moneyGoals(){
   const now = monthKey(new Date());
@@ -251,7 +304,7 @@ function moneyCats(){
 }
 function renderMoney(){
   const el = $("scr-money");
-  if (page === "money") el.innerHTML = moneyHero() + moneyTiles() + moneyList();
+  if (page === "money") el.innerHTML = balanceCard() + moneyHero() + moneyTiles() + moneyList();
   else if (page === "mstats") el.innerHTML = moneyHero() + moneyStats();
   else if (page === "mgoals") el.innerHTML = moneyGoals();
   else el.innerHTML = moneyCats();
@@ -319,6 +372,9 @@ function paintPicker(){
 /* ===================== events ===================== */
 document.addEventListener("click", e => {
   const add = e.target.closest("[data-money-add]"); if (add){ openAdd(add.dataset.moneyAdd); return; }
+  if (e.target.closest("[data-balsheet]")){ openBalance(); return; }
+  const ad = e.target.closest("[data-adjdel]"); if (ad){ const old = money.adj.find(a => a.id === ad.dataset.adjdel); money.adj = money.adj.filter(a => a !== old); save(); renderScreen(); openBalance();
+    toast("التسوية اتمسحت", "رجّعها", () => { money.adj.push(old); save(); renderScreen(); }); return; }
   const mm = e.target.closest("[data-mmonth]"); if (mm){ mui.month = shiftMonth(mui.month, +mm.dataset.mmonth); mui.openEntry = null; renderMoney(); return; }
   const md = e.target.closest("[data-mmode]"); if (md){ const f = document.querySelector("#oneForm,#bulkForm"); if (f && f.elements.addm) msheet.month = pickedMonth(f, "add"); msheet.mode = md.dataset.mmode; renderAdd(); return; }
   const t = e.target.closest("[data-act]"); if (!t) return;
@@ -374,6 +430,18 @@ document.addEventListener("submit", ev => {
     x.amount = amount; x.note = f.note.value.trim();
     if (moved){ x.month = k; x.ts = tsForMonth(k); money.entries.sort((a, b) => b.ts - a.ts); }
     mui.openEntry = null; save(); renderScreen(); toast(moved ? `اتنقلت لـ${monthName(k)}` : "اتحفظ");
+  } else if (f.id === "balReal"){
+    ev.preventDefault();
+    const v = parseAmount(f.real.value); if (!isFinite(v)){ toast("اكتب المبلغ اللي معاك"); return; }
+    const cur = monthKey(new Date()), diff = Math.round((v - balanceAt(cur)) * 100) / 100;
+    if (!money.start && !money.entries.length){ money.start = {amount:v, month:cur}; save(); closeSheet(); renderScreen(); toast("اتحفظ رصيدك"); return; }
+    if (!diff){ closeSheet(); toast("الرصيد مظبوط أصلاً"); return; }
+    money.adj.push({id:uid(), amount:diff, month:cur, ts:Date.now()}); save(); closeSheet(); renderScreen();
+    toast(`اتسجّلت تسوية ${diff > 0 ? "+" : "−"}${mfmt(Math.abs(diff))}`);
+  } else if (f.id === "balStart"){
+    ev.preventDefault();
+    const v = f.amt.value.trim() ? parseAmount(f.amt.value) : 0; if (!isFinite(v)){ toast("اكتب المبلغ"); return; }
+    money.start = {amount:v, month:pickedMonth(f, "st")}; save(); closeSheet(); renderScreen(); toast("اتحفظ رصيد البداية");
   } else if (f.id === "goalForm"){
     ev.preventDefault();
     const name = $("gName").value.trim(), target = parseAmount($("gTarget").value);
