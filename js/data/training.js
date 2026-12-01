@@ -190,5 +190,6 @@ const MEDIA = {
   "childs-pose": {f:"media/childs-pose.mp4", poster:"media/childs-pose.jpg", talk:true, credit:"TikTok @matyfit.us"},
   "band-pull-aparts": {f:"media/band-pull-aparts.mp4", poster:"media/band-pull-aparts.jpg", credit:"TikTok @kylemcd7"},
   "band-dislocates": {f:"media/band-dislocates.mp4", poster:"media/band-dislocates.jpg", talk:true, credit:"TikTok @iamtreburns"},
-  "cat-cow": {f:"media/cat-cow.mp4", poster:"media/cat-cow.jpg", talk:true, credit:"TikTok @bodyweightculture"}
+  "cat-cow": {f:"media/cat-cow.mp4", poster:"media/cat-cow.jpg", talk:true, credit:"TikTok @bodyweightculture"},
+  "incline-dumbbell-press": {f:"media/incline-dumbbell-press.mp4", poster:"media/incline-dumbbell-press.jpg", talk:true, credit:"TikTok @kg.karimgabriel"}
 };
